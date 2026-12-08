@@ -733,8 +733,6 @@ function showCam() {
     c.classList.remove('screen-fade'); void c.offsetWidth; c.classList.add('screen-fade');
     acquireWakeLock();
     pushCamHistory();
-    // pre-acquire mic so first press doesn't disrupt the stream
-    ensurePttStream().catch(() => {});
   }, 4000);
 }
 
@@ -817,6 +815,7 @@ async function refreshStats() {
     <dt>Resolution</dt><dd>${video.frameWidth ? video.frameWidth + '×' + video.frameHeight : '—'}</dd>
     <dt>Framerate</dt><dd>${video.framesPerSecond ? Math.round(video.framesPerSecond) + ' fps' : '—'}</dd>
     <dt>Video loss</dt><dd>${fmt(video.packetsLost)} pkts</dd>
+    <dt>Audio rx</dt><dd>${audio.bytesReceived != null ? Math.round(audio.bytesReceived / 1024) + ' KB' : '—'}</dd>
     <dt>Jitter</dt><dd>${audio.jitter != null ? (audio.jitter * 1000).toFixed(1) + ' ms' : '—'}</dd>
     <dt>Round-trip</dt><dd>${rtt != null ? (rtt * 1000).toFixed(0) + ' ms' : '—'}</dd>
   `;
@@ -947,6 +946,7 @@ $('mute-btn').addEventListener('click', () => {
   $('mute-btn').classList.toggle('sound-active', !v.muted);
   $('mute-btn').classList.toggle('muted', v.muted);
   if (!v.muted) {
+    v.volume = 1;
     v.play().catch(() => {});
     $('ptt-btn').disabled = false;
   }
@@ -996,7 +996,9 @@ async function startPtt() {
 
 function stopPtt() {
   if (pttPc) { pttPc.close(); pttPc = null; }
-  // keep pttStream alive to avoid audio routing disruption on retoggle
+  // Release the mic so the phone leaves call-audio mode and playback of the
+  // camera sound isn't muted/ducked while not talking.
+  teardownPttStream();
   pttActive = false;
   $('ptt-btn').classList.remove('talking');
   const img = $('ptt-btn').querySelector('img');
